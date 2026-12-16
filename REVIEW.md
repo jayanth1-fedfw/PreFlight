@@ -10,6 +10,12 @@ Still open: **1, 5, 7, 12-16**. Line numbers below refer to `2525faf`, before th
 Item 3 is narrowed, not closed: `avoid` now shows only recorded failed fixes and unknown ids are
 scrubbed, but the model's cause and next step are still its own words.
 
+## First live run (after the fixes)
+Item 1 is largely closed: smoke test, seeding, `compare.py`, `learning_demo.py` and one Compare in
+the browser ran against real services. Saving an outcome from the browser has not. New finding:
+**17 (High).** `data/test_logs/5_web_env.log` gets a confidently wrong memory answer (see README).
+`compare.py` also hit Groq rate limits and waited up to 10 s, which can happen on stage.
+
 ## Critical
 1. **Nothing has run live** (all of `backend/memory.py`, `backend/llm.py:104`). Recall quality,
    learning, mental models and the strict-schema call are all unproven. This puts every weight at risk.

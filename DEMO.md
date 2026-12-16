@@ -1,7 +1,7 @@
 # Demo script (3 minutes)
 
-**Not yet rehearsed against real services.** Do not present until every step below has been seen to
-work once. The model's wording will vary, so describe what is on screen.
+**Not yet rehearsed as a script.** The two scripts behind it have run against real services once, but
+do not present until every step below has been seen to work in the browser. The model's wording will vary, so describe what is on screen.
 
 ## Before you go on
 1. `.env` filled. Set a fresh bank for both the seed and the server:
