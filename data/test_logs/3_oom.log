@@ -1,0 +1,6 @@
+kubectl describe pod orders-api-6f9d
+  State:       Waiting (CrashLoopBackOff)
+  Last State:  Terminated
+    Reason:    OOMKilled
+    Exit Code: 137
+  Limits: memory 384Mi

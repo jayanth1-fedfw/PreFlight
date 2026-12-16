@@ -1,0 +1,7 @@
+{
+  "1_env.log": "missing env var",
+  "2_port.log": "wrong port binding",
+  "3_oom.log": "out of memory",
+  "4_pool.log": "DB connection pool exhausted",
+  "5_web_env.log": "missing env var"
+}

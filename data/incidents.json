@@ -1,0 +1,762 @@
+[
+  {
+    "id": "INC-001",
+    "date": "2026-06-19",
+    "service": "orders-api",
+    "error_log": "KeyError: 'DATABASE_URL'\n  File \"/app/app/config.py\", line 12, in <module>\n==> Exited with status 1",
+    "root_cause": "DATABASE_URL was set on the old Render service but not on the new one",
+    "fixes_tried": [
+      {
+        "fix": "Cleared the build cache and redeployed",
+        "result": "failed"
+      },
+      {
+        "fix": "Added DATABASE_URL to the Render environment group and linked it to the service",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added DATABASE_URL to the Render environment group and linked it to the service",
+    "minutes_to_resolve": 35
+  },
+  {
+    "id": "INC-002",
+    "date": "2026-06-23",
+    "service": "orders-api",
+    "error_log": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00",
+    "root_cause": "A background task opened sessions and never closed them",
+    "fixes_tried": [
+      {
+        "fix": "Raised pool_size to 30, which hit Postgres max_connections",
+        "result": "failed"
+      },
+      {
+        "fix": "Closed sessions with a context manager in the background task",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Closed sessions with a context manager in the background task",
+    "minutes_to_resolve": 120
+  },
+  {
+    "id": "INC-003",
+    "date": "2026-06-27",
+    "service": "orders-api",
+    "error_log": "INFO:     Uvicorn running on http://127.0.0.1:8000\n==> No open ports detected, continuing to scan...\n==> Port scan timeout reached",
+    "root_cause": "Uvicorn listened on localhost only",
+    "fixes_tried": [
+      {
+        "fix": "Increased the health check grace period",
+        "result": "failed"
+      },
+      {
+        "fix": "Started uvicorn with --host 0.0.0.0 --port $PORT",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Started uvicorn with --host 0.0.0.0 --port $PORT",
+    "minutes_to_resolve": 50
+  },
+  {
+    "id": "INC-004",
+    "date": "2026-06-30",
+    "service": "web",
+    "error_log": "Access to fetch at 'https://api.acme.example/orders' from origin 'https://app.acme.example' has been blocked by CORS policy",
+    "root_cause": "The gateway allowed only the preview origin",
+    "fixes_tried": [
+      {
+        "fix": "Added mode: 'no-cors' to the fetch call",
+        "result": "failed"
+      },
+      {
+        "fix": "Added the production origin to the gateway CORS configuration",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added the production origin to the gateway CORS configuration",
+    "minutes_to_resolve": 30
+  },
+  {
+    "id": "INC-005",
+    "date": "2026-07-02",
+    "service": "api-gateway",
+    "error_log": "Last State: Terminated  Reason: OOMKilled  Exit Code: 137",
+    "root_cause": "JVM heap plus metaspace exceeded the 512Mi container limit",
+    "fixes_tried": [
+      {
+        "fix": "Set -Xmx512m, equal to the container limit, so it was killed sooner",
+        "result": "failed"
+      },
+      {
+        "fix": "Set -XX:MaxRAMPercentage=60 and raised the memory limit to 768Mi",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set -XX:MaxRAMPercentage=60 and raised the memory limit to 768Mi",
+    "minutes_to_resolve": 90
+  },
+  {
+    "id": "INC-006",
+    "date": "2026-07-05",
+    "service": "postgres",
+    "error_log": "ERROR:  column \"discount_code\" of relation \"orders\" does not exist",
+    "root_cause": "Code deployed before the Alembic migration ran",
+    "fixes_tried": [
+      {
+        "fix": "Redeployed the service",
+        "result": "failed"
+      },
+      {
+        "fix": "Ran alembic upgrade head as a pre-deploy command",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Ran alembic upgrade head as a pre-deploy command",
+    "minutes_to_resolve": 25
+  },
+  {
+    "id": "INC-007",
+    "date": "2026-07-08",
+    "service": "api-gateway",
+    "error_log": "org.springframework.beans.factory.BeanCreationException: Error creating bean 'jwtFilter': Could not resolve placeholder 'JWT_SECRET' in value \"${JWT_SECRET}\"",
+    "root_cause": "JWT_SECRET existed in the Kubernetes Secret but the Deployment had no envFrom for it",
+    "fixes_tried": [
+      {
+        "fix": "Added JWT_SECRET to the Secret again and reapplied it",
+        "result": "failed"
+      },
+      {
+        "fix": "Added envFrom secretRef to the gateway Deployment and restarted the rollout",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added envFrom secretRef to the gateway Deployment and restarted the rollout",
+    "minutes_to_resolve": 55
+  },
+  {
+    "id": "INC-008",
+    "date": "2026-07-12",
+    "service": "api-gateway",
+    "error_log": "com.netflix.discovery.shared.transport.TransportException: Cannot execute request on any known server",
+    "root_cause": "Eureka defaultZone pointed at localhost inside the pod",
+    "fixes_tried": [
+      {
+        "fix": "Restarted the gateway",
+        "result": "failed"
+      },
+      {
+        "fix": "Set eureka.client.serviceUrl.defaultZone to the eureka Service DNS name",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set eureka.client.serviceUrl.defaultZone to the eureka Service DNS name",
+    "minutes_to_resolve": 50
+  },
+  {
+    "id": "INC-009",
+    "date": "2026-07-16",
+    "service": "api-gateway",
+    "error_log": "HikariPool-1 - Connection is not available, request timed out after 30000ms.",
+    "root_cause": "A transaction stayed open while the gateway called a slow downstream API",
+    "fixes_tried": [
+      {
+        "fix": "Increased maximumPoolSize from 10 to 50",
+        "result": "failed"
+      },
+      {
+        "fix": "Moved the HTTP call outside the transaction",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Moved the HTTP call outside the transaction",
+    "minutes_to_resolve": 130
+  },
+  {
+    "id": "INC-010",
+    "date": "2026-07-21",
+    "service": "api-gateway",
+    "error_log": "Tomcat started on port 8080 (http)\n==> Port scan timeout reached, no open HTTP ports detected",
+    "root_cause": "The app ignored the PORT variable set by Render",
+    "fixes_tried": [
+      {
+        "fix": "Restarted the deploy",
+        "result": "failed"
+      },
+      {
+        "fix": "Set server.port=${PORT:8080} in application.yml",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set server.port=${PORT:8080} in application.yml",
+    "minutes_to_resolve": 45
+  },
+  {
+    "id": "INC-011",
+    "date": "2026-07-26",
+    "service": "orders-api",
+    "error_log": "ModuleNotFoundError: No module named 'psycopg2'",
+    "root_cause": "The dependency was installed locally but missing from requirements.txt",
+    "fixes_tried": [
+      {
+        "fix": "Cleared the build cache",
+        "result": "failed"
+      },
+      {
+        "fix": "Added psycopg2-binary to requirements.txt",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added psycopg2-binary to requirements.txt",
+    "minutes_to_resolve": 15
+  },
+  {
+    "id": "INC-012",
+    "date": "2026-07-30",
+    "service": "web",
+    "error_log": "<--- Last few GCs --->\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n==> Build failed",
+    "root_cause": "Vite build with sourcemaps exceeded Node's default heap on the build instance",
+    "fixes_tried": [
+      {
+        "fix": "Cleared the node_modules cache and rebuilt",
+        "result": "failed"
+      },
+      {
+        "fix": "Disabled production sourcemaps and set NODE_OPTIONS=--max-old-space-size=1536",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Disabled production sourcemaps and set NODE_OPTIONS=--max-old-space-size=1536",
+    "minutes_to_resolve": 40
+  },
+  {
+    "id": "INC-013",
+    "date": "2026-08-02",
+    "service": "web",
+    "error_log": "Uncaught TypeError: Failed to construct 'URL': Invalid URL\n  at apiClient.js:4  (import.meta.env.VITE_API_URL is undefined)",
+    "root_cause": "VITE_ variables are inlined at build time and were only set on the running service",
+    "fixes_tried": [
+      {
+        "fix": "Added VITE_API_URL to the runtime environment and restarted",
+        "result": "failed"
+      },
+      {
+        "fix": "Set VITE_API_URL before the build and rebuilt the static site",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set VITE_API_URL before the build and rebuilt the static site",
+    "minutes_to_resolve": 70
+  },
+  {
+    "id": "INC-014",
+    "date": "2026-08-06",
+    "service": "web",
+    "error_log": "npm ERR! code ERESOLVE\nnpm ERR! Could not resolve dependency: peer react@\"^18\" from react-datepicker",
+    "root_cause": "A dependency had not declared React 19 support",
+    "fixes_tried": [
+      {
+        "fix": "Deleted package-lock.json and reinstalled",
+        "result": "failed"
+      },
+      {
+        "fix": "Upgraded react-datepicker to a release that supports React 19",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Upgraded react-datepicker to a release that supports React 19",
+    "minutes_to_resolve": 35
+  },
+  {
+    "id": "INC-015",
+    "date": "2026-08-11",
+    "service": "postgres",
+    "error_log": "FATAL:  sorry, too many clients already",
+    "root_cause": "Each autoscaled pod opened its own large pool",
+    "fixes_tried": [
+      {
+        "fix": "Restarted Postgres",
+        "result": "failed"
+      },
+      {
+        "fix": "Added PgBouncer in transaction mode and cut per-pod pool size to 5",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added PgBouncer in transaction mode and cut per-pod pool size to 5",
+    "minutes_to_resolve": 160
+  },
+  {
+    "id": "INC-016",
+    "date": "2026-08-15",
+    "service": "api-gateway",
+    "error_log": "Error: ImagePullBackOff\nFailed to pull image \"ghcr.io/acme/gateway:9f2c1\": unauthorized",
+    "root_cause": "The registry pull secret had expired",
+    "fixes_tried": [
+      {
+        "fix": "Retagged and pushed the image again",
+        "result": "failed"
+      },
+      {
+        "fix": "Recreated the imagePullSecret with a new token",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Recreated the imagePullSecret with a new token",
+    "minutes_to_resolve": 40
+  },
+  {
+    "id": "INC-017",
+    "date": "2026-08-19",
+    "service": "orders-api",
+    "error_log": "Liveness probe failed: Get \"http://10.42.1.17:8080/health\": dial tcp 10.42.1.17:8080: connect: connection refused",
+    "root_cause": "containerPort and probes pointed at 8080 while uvicorn served 8000",
+    "fixes_tried": [
+      {
+        "fix": "Raised initialDelaySeconds to 60",
+        "result": "failed"
+      },
+      {
+        "fix": "Set containerPort, probes and Service targetPort to 8000",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set containerPort, probes and Service targetPort to 8000",
+    "minutes_to_resolve": 80
+  },
+  {
+    "id": "INC-018",
+    "date": "2026-08-23",
+    "service": "postgres",
+    "error_log": "ERROR:  deadlock detected\nDETAIL:  Process 812 waits for ShareLock on transaction 90114",
+    "root_cause": "Two jobs updated the same rows in opposite order",
+    "fixes_tried": [
+      {
+        "fix": "Added a blind retry around the job",
+        "result": "failed"
+      },
+      {
+        "fix": "Updated rows in primary key order in both jobs",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Updated rows in primary key order in both jobs",
+    "minutes_to_resolve": 140
+  },
+  {
+    "id": "INC-019",
+    "date": "2026-08-27",
+    "service": "orders-api",
+    "error_log": "Ran out of memory (used over 512MB)\n==> Instance restarted",
+    "root_cause": "A report endpoint loaded every order row into memory",
+    "fixes_tried": [
+      {
+        "fix": "Upgraded the Render instance size, memory filled again within a day",
+        "result": "failed"
+      },
+      {
+        "fix": "Streamed rows with yield_per and paginated the report endpoint",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Streamed rows with yield_per and paginated the report endpoint",
+    "minutes_to_resolve": 180
+  },
+  {
+    "id": "INC-020",
+    "date": "2026-09-04",
+    "service": "orders-api",
+    "error_log": "asyncpg.exceptions.TooManyConnectionsError: remaining connection slots are reserved for non-replication superuser connections",
+    "root_cause": "A new engine was created for every request",
+    "fixes_tried": [
+      {
+        "fix": "Upgraded the database plan for more connections",
+        "result": "failed"
+      },
+      {
+        "fix": "Created one engine at startup and reused it",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Created one engine at startup and reused it",
+    "minutes_to_resolve": 85
+  },
+  {
+    "id": "INC-021",
+    "date": "2026-09-08",
+    "service": "orders-api",
+    "error_log": "alembic.util.exc.CommandError: Multiple head revisions are present for given argument 'head'",
+    "root_cause": "Two branches added migrations from the same parent",
+    "fixes_tried": [
+      {
+        "fix": "Deleted the alembic_version row",
+        "result": "failed"
+      },
+      {
+        "fix": "Created a merge revision with alembic merge heads",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Created a merge revision with alembic merge heads",
+    "minutes_to_resolve": 30
+  },
+  {
+    "id": "INC-022",
+    "date": "2026-09-11",
+    "service": "orders-api",
+    "error_log": "pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings\nSTRIPE_API_KEY\n  Field required [type=missing]",
+    "root_cause": "New required setting merged without adding it to the Kubernetes manifests",
+    "fixes_tried": [
+      {
+        "fix": "Rolled the pods with kubectl rollout restart",
+        "result": "failed"
+      },
+      {
+        "fix": "Added STRIPE_API_KEY to the orders Secret, referenced it in the Deployment and added it to .env.example",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added STRIPE_API_KEY to the orders Secret, referenced it in the Deployment and added it to .env.example",
+    "minutes_to_resolve": 40
+  },
+  {
+    "id": "INC-023",
+    "date": "2026-09-18",
+    "service": "api-gateway",
+    "error_log": "java.lang.OutOfMemoryError: Java heap space\n  at org.springframework.core.io.buffer.DataBufferUtils.join",
+    "root_cause": "A filter buffered whole request bodies for logging",
+    "fixes_tried": [
+      {
+        "fix": "Doubled -Xmx",
+        "result": "failed"
+      },
+      {
+        "fix": "Removed body buffering from the logging filter and capped spring.codec.max-in-memory-size",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Removed body buffering from the logging filter and capped spring.codec.max-in-memory-size",
+    "minutes_to_resolve": 150
+  },
+  {
+    "id": "INC-024",
+    "date": "2026-09-22",
+    "service": "api-gateway",
+    "error_log": "503 SERVICE_UNAVAILABLE \"Unable to find instance for orders-api\"",
+    "root_cause": "spring.application.name did not match the gateway route id",
+    "fixes_tried": [
+      {
+        "fix": "Waited for the Eureka cache to refresh",
+        "result": "failed"
+      },
+      {
+        "fix": "Changed the route to lb://orders-api to match the registered name",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Changed the route to lb://orders-api to match the registered name",
+    "minutes_to_resolve": 65
+  },
+  {
+    "id": "INC-025",
+    "date": "2026-09-27",
+    "service": "api-gateway",
+    "error_log": "upstream connect error or disconnect/reset before headers. reset reason: connection failure\nReadiness probe failed: connection refused on :8081",
+    "root_cause": "management.server.port moved actuator to 8081 but the probe config assumed it was not listening on the pod IP (server.address=127.0.0.1)",
+    "fixes_tried": [
+      {
+        "fix": "Scaled the Deployment to more replicas",
+        "result": "failed"
+      },
+      {
+        "fix": "Removed server.address=127.0.0.1 so the app binds 0.0.0.0",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Removed server.address=127.0.0.1 so the app binds 0.0.0.0",
+    "minutes_to_resolve": 95
+  },
+  {
+    "id": "INC-026",
+    "date": "2026-10-01",
+    "service": "web",
+    "error_log": "GET https://app.acme.example/orders/42 404 (Not Found) on page refresh",
+    "root_cause": "The static host had no rewrite for client-side routes",
+    "fixes_tried": [
+      {
+        "fix": "Changed the router basename",
+        "result": "failed"
+      },
+      {
+        "fix": "Added a rewrite of /* to /index.html",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added a rewrite of /* to /index.html",
+    "minutes_to_resolve": 20
+  },
+  {
+    "id": "INC-027",
+    "date": "2026-10-09",
+    "service": "web",
+    "error_log": "==> No open ports detected on 0.0.0.0\n> vite preview\n  Local: http://localhost:4173/",
+    "root_cause": "vite preview bound localhost on a Render web service",
+    "fixes_tried": [
+      {
+        "fix": "Changed the start command port to 10000 without setting the host",
+        "result": "failed"
+      },
+      {
+        "fix": "Deployed web as a Render static site instead of running vite preview",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Deployed web as a Render static site instead of running vite preview",
+    "minutes_to_resolve": 60
+  },
+  {
+    "id": "INC-028",
+    "date": "2026-10-14",
+    "service": "api-gateway",
+    "error_log": "HikariPool-1 - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=42)",
+    "root_cause": "An unindexed query held connections for twelve seconds",
+    "fixes_tried": [
+      {
+        "fix": "Raised connectionTimeout to 60000",
+        "result": "failed"
+      },
+      {
+        "fix": "Added an index on orders(customer_id, created_at)",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added an index on orders(customer_id, created_at)",
+    "minutes_to_resolve": 95
+  },
+  {
+    "id": "INC-029",
+    "date": "2026-10-18",
+    "service": "orders-api",
+    "error_log": "SSL error: certificate verify failed: unable to get local issuer certificate",
+    "root_cause": "The slim image lacked CA certificates",
+    "fixes_tried": [
+      {
+        "fix": "Set verify=False in a test build, rejected in review",
+        "result": "failed"
+      },
+      {
+        "fix": "Installed ca-certificates in the Dockerfile",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Installed ca-certificates in the Dockerfile",
+    "minutes_to_resolve": 45
+  },
+  {
+    "id": "INC-030",
+    "date": "2026-10-23",
+    "service": "api-gateway",
+    "error_log": "java.lang.IllegalArgumentException: Could not resolve placeholder 'EUREKA_URI' in value \"${EUREKA_URI}/eureka\"",
+    "root_cause": "EUREKA_URI was defined in the Render preview environment but not in production",
+    "fixes_tried": [
+      {
+        "fix": "Hardcoded the registry URL in application.yml on a hotfix branch, which broke staging",
+        "result": "failed"
+      },
+      {
+        "fix": "Added EUREKA_URI to the production environment group in render.yaml with sync: false",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Added EUREKA_URI to the production environment group in render.yaml with sync: false",
+    "minutes_to_resolve": 65
+  },
+  {
+    "id": "INC-031",
+    "date": "2026-10-28",
+    "service": "api-gateway",
+    "error_log": "Error: UPGRADE FAILED: context deadline exceeded\n0/3 nodes are available: 3 Insufficient cpu",
+    "root_cause": "CPU requests were larger than any node could fit",
+    "fixes_tried": [
+      {
+        "fix": "Reran the pipeline with a longer timeout",
+        "result": "failed"
+      },
+      {
+        "fix": "Lowered the CPU request to 250m",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Lowered the CPU request to 250m",
+    "minutes_to_resolve": 50
+  },
+  {
+    "id": "INC-032",
+    "date": "2026-11-05",
+    "service": "orders-api",
+    "error_log": "Reason: OOMKilled  Exit Code: 137  restartCount: 6",
+    "root_cause": "Four uvicorn workers each loaded a large pricing table",
+    "fixes_tried": [
+      {
+        "fix": "Raised the memory limit by 128Mi",
+        "result": "failed"
+      },
+      {
+        "fix": "Reduced to two workers per pod and scaled pods horizontally",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Reduced to two workers per pod and scaled pods horizontally",
+    "minutes_to_resolve": 75
+  },
+  {
+    "id": "INC-033",
+    "date": "2026-11-10",
+    "service": "web",
+    "error_log": "Error: Cannot find module './Components/Header'",
+    "root_cause": "The import case differed from the file name, which only fails on Linux",
+    "fixes_tried": [
+      {
+        "fix": "Cleared the Render build cache",
+        "result": "failed"
+      },
+      {
+        "fix": "Fixed the import to ./components/Header",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Fixed the import to ./components/Header",
+    "minutes_to_resolve": 25
+  },
+  {
+    "id": "INC-034",
+    "date": "2026-11-19",
+    "service": "orders-api",
+    "error_log": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 10 overflow 5 reached\npg_stat_activity: 15 sessions idle in transaction",
+    "root_cause": "An exception path skipped commit and rollback",
+    "fixes_tried": [
+      {
+        "fix": "Restarted the pods, exhausted again after twenty minutes",
+        "result": "failed"
+      },
+      {
+        "fix": "Wrapped each request session in try/finally with rollback and set idle_in_transaction_session_timeout",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Wrapped each request session in try/finally with rollback and set idle_in_transaction_session_timeout",
+    "minutes_to_resolve": 105
+  },
+  {
+    "id": "INC-035",
+    "date": "2026-11-24",
+    "service": "postgres",
+    "error_log": "ERROR:  canceling statement due to lock timeout\nALTER TABLE orders ADD COLUMN",
+    "root_cause": "A migration waited behind a long-running report query",
+    "fixes_tried": [
+      {
+        "fix": "Retried the migration during the same report window",
+        "result": "failed"
+      },
+      {
+        "fix": "Ran the migration outside the report window with lock_timeout and retries",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Ran the migration outside the report window with lock_timeout and retries",
+    "minutes_to_resolve": 55
+  },
+  {
+    "id": "INC-036",
+    "date": "2026-11-30",
+    "service": "orders-api",
+    "error_log": "KeyError: 'REDIS_URL'\ncrash loop: Back-off restarting failed container orders-api",
+    "root_cause": "The ConfigMap was updated in one namespace only",
+    "fixes_tried": [
+      {
+        "fix": "Reapplied the Deployment manifest",
+        "result": "failed"
+      },
+      {
+        "fix": "Applied the ConfigMap to the prod namespace and added a CI check comparing required keys",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Applied the ConfigMap to the prod namespace and added a CI check comparing required keys",
+    "minutes_to_resolve": 45
+  },
+  {
+    "id": "INC-037",
+    "date": "2026-12-02",
+    "service": "api-gateway",
+    "error_log": "Instance registered with Eureka as orders-api:8000 but gateway gets io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused: /10.42.3.9:80",
+    "root_cause": "The service registered a port in Eureka that differed from the one it served",
+    "fixes_tried": [
+      {
+        "fix": "Restarted the Eureka server",
+        "result": "failed"
+      },
+      {
+        "fix": "Set the registered instance port in the orders-api Eureka client to 8000",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set the registered instance port in the orders-api Eureka client to 8000",
+    "minutes_to_resolve": 110
+  },
+  {
+    "id": "INC-038",
+    "date": "2026-12-07",
+    "service": "api-gateway",
+    "error_log": "Container terminated: OOMKilled\nexit code 137 shortly after startup",
+    "root_cause": "Too many netty direct buffers on top of a heap sized at 75 percent",
+    "fixes_tried": [
+      {
+        "fix": "Set a larger -Xms",
+        "result": "failed"
+      },
+      {
+        "fix": "Lowered MaxRAMPercentage to 55 and set -XX:MaxDirectMemorySize=128m",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Lowered MaxRAMPercentage to 55 and set -XX:MaxDirectMemorySize=128m",
+    "minutes_to_resolve": 100
+  },
+  {
+    "id": "INC-039",
+    "date": "2026-12-10",
+    "service": "orders-api",
+    "error_log": "502 Bad Gateway from gateway; orders-api logs show worker timeout while calling payment provider",
+    "root_cause": "No timeout on the outbound payment call",
+    "fixes_tried": [
+      {
+        "fix": "Increased the gateway response timeout",
+        "result": "failed"
+      },
+      {
+        "fix": "Set a 5 second timeout with one retry on the payment client",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Set a 5 second timeout with one retry on the payment client",
+    "minutes_to_resolve": 90
+  },
+  {
+    "id": "INC-040",
+    "date": "2026-12-13",
+    "service": "api-gateway",
+    "error_log": "io.jsonwebtoken.ExpiredJwtException: JWT expired\nall requests return 401 just after login",
+    "root_cause": "Clock skew on one node made fresh tokens look expired",
+    "fixes_tried": [
+      {
+        "fix": "Extended the token lifetime",
+        "result": "failed"
+      },
+      {
+        "fix": "Fixed NTP on the node and allowed 60 seconds of clock skew",
+        "result": "worked"
+      }
+    ],
+    "final_fix": "Fixed NTP on the node and allowed 60 seconds of clock skew",
+    "minutes_to_resolve": 70
+  }
+]

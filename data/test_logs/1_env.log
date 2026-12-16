@@ -1,0 +1,7 @@
+==> Deploying orders-api
+INFO:     Started server process [7]
+Traceback (most recent call last):
+  File "/app/app/settings.py", line 9, in <module>
+    SENDGRID_KEY = os.environ["SENDGRID_API_KEY"]
+KeyError: 'SENDGRID_API_KEY'
+==> Exited with status 1

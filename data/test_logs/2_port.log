@@ -1,0 +1,3 @@
+2026-12-15 09:12:44 INFO  o.s.b.w.embedded.netty.NettyWebServer : Netty started on port 9000 (http)
+==> Scanning for open ports...
+==> Timed Out: your service did not open the expected port in time

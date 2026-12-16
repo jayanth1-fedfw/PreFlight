@@ -33,6 +33,7 @@ backend/
   main.py          FastAPI app and routes
   memory.py        only Hindsight caller: create_bank, save_incident, find_similar, reflect_on
   llm.py           Groq calls and prompts
+  redact.py        masks secrets before storing or sending
   store.py         full incident records and diagnoses (JSON files)
   models.py        request/response schemas
   requirements.txt
@@ -67,6 +68,12 @@ npm --prefix frontend install
 # memory check and seed
 python scripts\smoke_test.py
 python scripts\seed.py
+
+# tests (mocked, no keys) and demos (real services)
+pip install -r backend\requirements-dev.txt
+python -m pytest -q
+python scripts\compare.py
+python scripts\learning_demo.py
 
 # run (two terminals)
 uvicorn backend.main:app --reload --port 8000
