@@ -163,6 +163,8 @@ PASS: recommends the real fix
 ```
 
 ## Limits
+- `high` confidence now requires a cited incident with a matching error. This check is newer than the
+  example outputs above, and the demo has not been re-run in the browser since it was added.
 - Local demo only: no authentication, so anyone who can reach the API can add to memory.
 - Secret masking catches common patterns, not all. Don't paste logs with live credentials.
 - `confidence` is the model's own opinion, and it has been `high` on a wrong answer.

@@ -10,7 +10,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import llm, main, memory, store
+from backend import llm, main, memory, store, verify
 from backend.models import DiagnoseRequest, OutcomeRequest
 from backend.redact import redact
 
@@ -334,3 +334,34 @@ def test_avoid_needs_its_incident_in_evidence(client, monkeypatch):
     use_groq(monkeypatch, json.dumps(answer(avoid=[{"fix": failed, "reason": "r", "incident_id": "INC-001"}])))
     body = diagnose(client)
     assert body["avoid"] == [] and body["evidence"] == []
+
+
+WEB_LOG = "Uncaught TypeError: Failed to fetch GET https://app.acme.example/undefined/orders 404"
+
+
+@pytest.mark.parametrize(
+    "log, cited, reflection, expected",
+    [
+        ("KeyError: 'X'", ["INC-001"], "", "high"),
+        ("KeyError: 'X'", [], "", "medium"),
+        ("something else entirely broke", ["INC-001"], "", "medium"),
+        ("KeyError: 'X'", ["INC-001"], "No past incident matches.", "medium"),
+    ],
+)
+def test_high_confidence_needs_matching_evidence(client, monkeypatch, log, cited, reflection, expected):
+    monkeypatch.setattr(memory, "reflect_on", lambda q, context=None: {"text": reflection, "incident_ids": []})
+    use_groq(monkeypatch, json.dumps(answer(evidence=cited)))
+    assert diagnose(client, log=log)["confidence"] == expected
+
+
+def test_a_shared_host_is_not_a_matching_error():
+    refresh = {"error_log": "GET https://app.acme.example/orders/42 404 (Not Found) on page refresh"}
+    assert not verify.same_signature(WEB_LOG, refresh)
+
+
+def test_recalled_ids_without_a_record_are_reported(client, monkeypatch):
+    monkeypatch.setattr(memory, "find_similar", recall_ids("INC-GONE", "INC-001"))
+    use_groq(monkeypatch, json.dumps(answer(evidence=["INC-001", "INC-GONE"])), json.dumps({"warnings": []}))
+    body = diagnose(client)
+    assert "INC-GONE" in body["notice"] and body["recalled"] == ["INC-001"] == body["evidence"]
+    assert "INC-GONE" in preflight(client)["notice"]

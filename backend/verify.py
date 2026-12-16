@@ -19,6 +19,38 @@ def scrub_ids(text: str, real: dict) -> str:
     return _ID.sub(lambda m: m[0] if m[0].upper() in real else "(unverified incident)", text)
 
 
+# Words and names too common to show that two logs record the same failure.
+_COMMON = set(
+    "error errors exception failed failure fatal info warn debug service status code request "
+    "with from that this after during when deploy http https application springframework".split()
+)
+_MARKER = re.compile(r"\b(?!(?:TypeError|RuntimeError)\b)(?:[A-Z]\w+(?:Error|Exception)|[A-Z]{2,}(?:_[A-Z]+)+|OOMKilled)\b")
+
+
+def _words(text: str) -> set[str]:
+    text = re.sub(r"https?://[^/\s]+", " ", text)  # a shared host says nothing about the failure
+    return {word.lower() for word in re.findall(r"[A-Za-z_]{4,}", text)} - _COMMON
+
+
+def same_signature(log: str, incident: dict) -> bool:
+    """Do the two logs share a specific error name, or at least three telling words?"""
+    recorded = incident["error_log"]
+    if set(_MARKER.findall(log)) & set(_MARKER.findall(recorded)):
+        return True
+    return len(_words(log) & _words(recorded)) >= 3
+
+
+def weak_evidence(log: str, cited: list[dict], reflection: str) -> str | None:
+    """Why the cited incidents do not justify high confidence, or None if they do."""
+    if not cited:
+        return "no past incident supports it"
+    if not any(same_signature(log, incident) for incident in cited):
+        return "the cited incidents show a different error from this log"
+    if reflection and not {i["id"] for i in cited} & set(named_ids(reflection)):
+        return "memory's own summary does not point to the cited incidents"
+    return None
+
+
 def named_ids(text: str) -> list[str]:
     return list(dict.fromkeys(match.upper() for match in _ID.findall(text)))
 

@@ -29,6 +29,14 @@ _REFLECT_QUESTION = (
 )
 
 
+def _missing(matches: list[dict], records: dict) -> list[str]:
+    lost = [m["incident_id"] for m in matches if m["incident_id"] not in records]
+    if not lost:
+        return []
+    log.warning("recalled ids with no local record: %s", lost)
+    return [f"{len(lost)} recalled incident(s) have no record on this machine and were left out: {', '.join(lost)}."]
+
+
 def _reflect(failing_log: str) -> str:
     return memory.reflect_on(_REFLECT_QUESTION, context=memory._focus(failing_log))["text"]
 
@@ -93,6 +101,7 @@ def diagnose(request: DiagnoseRequest):
                 log.warning("reflect failed: %s", error)
         # the best four recall hits, plus up to two further down that reflect also points to
         ranked = [m["incident_id"] for m in matches if m["incident_id"] in records]
+        notices += _missing(matches[:4], records)
         named = verify.named_ids(reflection)
         recalled = [records[i] for i in ranked[:4] + [i for i in ranked[4:] if i in named][:2]]
         reflection = verify.scrub_ids(reflection, records).replace("**", "").replace("`", "")
@@ -117,6 +126,11 @@ def diagnose(request: DiagnoseRequest):
             notices.append(f"Careful: this next step already failed in {repeated}.")
         if used_memory and not evidence:
             notices.append("No relevant past incident found.")
+        weak = verify.weak_evidence(failing_log, [real[i] for i in evidence], reflection)
+        if weak and answer["confidence"] == "high":
+            answer["confidence"] = "medium"
+            if evidence:
+                notices.append(f"Confidence lowered: {weak}.")
     except llm.LLMError as error:
         fallback = True
         evidence, avoid = list(real), []
@@ -137,6 +151,7 @@ def diagnose(request: DiagnoseRequest):
         "likely_cause": answer["likely_cause"],
         "next_step": answer["next_step"],
         "avoid": avoid,
+        "recalled": list(real),
         "evidence": evidence,
         "incidents": [real[i] for i in evidence],
         "confidence": answer["confidence"],
@@ -230,8 +245,10 @@ def preflight(request: PreflightRequest):
         return {"used_memory": False, "warnings": [], "notice": "Memory is unavailable, so no warnings can be given."}
     records = store.incidents()
     real = {m["incident_id"]: records[m["incident_id"]] for m in matches if m["incident_id"] in records}
+    lost = _missing(matches, records)
     if not real:
-        return {"used_memory": True, "warnings": [], "notice": "No past incident relates to this change."}
+        notice = " ".join(lost) or "No past incident relates to this change."
+        return {"used_memory": True, "warnings": [], "notice": notice}
     try:
         answer = llm.preflight(change, list(real.values()))
     except llm.LLMError as error:
@@ -250,7 +267,8 @@ def preflight(request: PreflightRequest):
                 "fixed_by": incident["final_fix"],
                 "check": verify.scrub_ids(str(item.get("check", "")), real),
             }
-    notice = None if warnings else "No past incident shows a risk for this change."
+    none_found = [] if warnings else ["No past incident shows a risk for this change."]
+    notice = " ".join(none_found + lost) or None
     return {"used_memory": True, "warnings": list(warnings.values()), "notice": notice}
 
 

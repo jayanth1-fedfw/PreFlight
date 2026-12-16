@@ -20,6 +20,19 @@ the browser ran against real services. Saving an outcome from the browser has no
 Also fixed: **5** (Diagnose now calls `reflect`), **12, 13, 14**. Item **7** is reduced by a mission
 instruction, not closed. Open: **15, 16, 17** (`5_web_env.log` is still unreliable).
 
+## Third pass
+- **15 fixed:** a notice names recalled ids that have no local record.
+- **16 fixed:** `compare.py` checks citations against the incidents the model was given.
+- **17 partly fixed:** code now caps confidence at `medium` when the cited incidents do not share the
+  log's error, or memory's summary does not point to them. The answer itself is still often wrong.
+  A stricter matching rule in the prompt was tried and **removed**: in the browser run it lost the DB
+  pool match, the learned fix and the Preflight warnings.
+
+With that stricter rule, three `compare.py` runs gave for `5_web_env.log`: right with `high` (run 1),
+wrong with `medium` (runs 2 and 3). All runs cited only recalled incidents. These runs do **not**
+describe the final prompt. `5_web_env.log` influenced these rules, so it is no longer a held-out test.
+**Not yet done with the final code:** `compare.py` three times, and the `DEMO.md` browser flow.
+
 ## Critical
 1. **Nothing has run live** (all of `backend/memory.py`, `backend/llm.py:104`). Recall quality,
    learning, mental models and the strict-schema call are all unproven. This puts every weight at risk.

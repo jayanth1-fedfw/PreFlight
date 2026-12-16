@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8")
 
 from backend import main as api  # noqa: E402
-from backend import store  # noqa: E402
 from backend.models import DiagnoseRequest  # noqa: E402
 
 WIDTH = max(40, (shutil.get_terminal_size((160, 40)).columns - 3) // 2)
@@ -34,7 +33,6 @@ def block(result: dict) -> list[str]:
 def main() -> int:
     folder = ROOT / "data" / "test_logs"
     expected = json.loads((folder / "expected.json").read_text(encoding="utf-8"))
-    known = store.incidents()
     problems = 0
     for name, family in expected.items():
         text = (folder / name).read_text(encoding="utf-8")
@@ -44,9 +42,9 @@ def main() -> int:
         for left, right in zip_longest(block(without), block(with_memory), fillvalue=""):
             print(f"{left:<{WIDTH}} | {right}")
         cited = with_memory["evidence"] + [a["incident_id"] for a in with_memory["avoid"]]
-        if any(i not in known for i in cited) or with_memory["fallback"] or not with_memory["used_memory"]:
+        if any(i not in with_memory["recalled"] for i in cited) or with_memory["fallback"] or not with_memory["used_memory"]:
             problems += 1
-    print(f"\n{len(expected) - problems}/{len(expected)} logs got a memory answer with only real ids")
+    print(f"\n{len(expected) - problems}/{len(expected)} logs got a memory answer citing only recalled incidents")
     return 1 if problems else 0
 
 
