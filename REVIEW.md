@@ -47,7 +47,7 @@ Weights: innovation 30, Hindsight memory 25, technical 20, UX 15, impact 10.
 ## Low
 14. A 413 (request too large) is reported as "Check the API key" (`backend/llm.py:144-146`). Reproduced.
 15. Recalled ids with no local record are dropped silently (`backend/main.py:69`).
-16. `compare.py` checks ids against every known incident, not the recalled ones (`scripts/compare.py`).
+16. `compare.py` checks ids against every known incident, not the recalled ones (`scripts/compare.py:37,47`).
 
 ## Checked and fine
 - **Secrets in git history:** none found. `.env` was never committed; the only key-like strings are a
