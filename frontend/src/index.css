@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-navy: #070d1f;
+  --color-panel: #0e1733;
+  --color-line: #22305c;
+  --color-electric: #2f8cff;
+  --color-muted: #9db0db;
+}
+
+/* large type for a projector */
+html { font-size: 19px; color-scheme: dark; }
+body { @apply bg-navy font-mono text-slate-100; }
+textarea, input, select { @apply w-full rounded border border-line bg-navy p-3 text-slate-100; }
+button { @apply cursor-pointer rounded px-4 py-2 font-bold disabled:cursor-not-allowed disabled:opacity-40; }
+:focus-visible { @apply outline-2 outline-offset-2 outline-electric; }

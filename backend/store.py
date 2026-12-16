@@ -15,7 +15,8 @@ def _runtime() -> Path:
 
 
 def _read(path: Path, default):
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+    with lock:  # Windows cannot replace a file another thread has open
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
 def _write(path: Path, value) -> None:
