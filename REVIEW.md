@@ -16,6 +16,10 @@ the browser ran against real services. Saving an outcome from the browser has no
 **17 (High).** `data/test_logs/5_web_env.log` gets a confidently wrong memory answer (see README).
 `compare.py` also hit Groq rate limits and waited up to 10 s, which can happen on stage.
 
+## Second pass
+Also fixed: **5** (Diagnose now calls `reflect`), **12, 13, 14**. Item **7** is reduced by a mission
+instruction, not closed. Open: **15, 16, 17** (`5_web_env.log` is still unreliable).
+
 ## Critical
 1. **Nothing has run live** (all of `backend/memory.py`, `backend/llm.py:104`). Recall quality,
    learning, mental models and the strict-schema call are all unproven. This puts every weight at risk.

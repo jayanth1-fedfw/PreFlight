@@ -114,6 +114,13 @@ export default function AnswerCard({ title, answer, onOutcome }) {
         </div>
       )}
 
+      {answer.reflection && (
+        <>
+          <Heading>What memory says</Heading>
+          <p className="text-muted">{answer.reflection}</p>
+        </>
+      )}
+
       <Heading>Evidence</Heading>
       {answer.incidents.length === 0 ? (
         <p className="text-muted">{answer.used_memory ? 'No past incident cited.' : 'No memory used.'}</p>

@@ -1,14 +1,14 @@
 # Demo script (3 minutes)
 
-**Not yet rehearsed as a script.** The two scripts behind it have run against real services once, but
-do not present until every step below has been seen to work in the browser. The model's wording will vary, so describe what is on screen.
+Rehearsed once in the browser against real services. The model's wording varies, so describe what is
+on screen.
 
 ## Before you go on
-1. `.env` filled. Set a fresh bank for both the seed and the server:
-   `$env:PREFLIGHT_BANK = "preflight-stage"`
-2. Delete `data\runtime` (only together with a fresh bank name), then run `scripts\seed.py`.
-3. Start the server and UI (see README). Browser full screen on http://localhost:5173.
-4. Rehearse with a different bank name, and **record the screen** during a good run.
+1. A clean bank `preflight-stage` has been seeded. Don't run `learning_demo.py` against it.
+2. Start with `.\start.ps1 preflight-stage`. Browser full screen on http://localhost:5173.
+3. To rehearse, seed and use another bank name, and **record the screen** during a good run.
+4. After any full run the stage bank has learned the new failure. Seed a new name for the next one:
+   `$env:PREFLIGHT_BANK = "preflight-stage2"; .\.venv\Scripts\python scripts\seed.py`
 
 ## Script
 | Time | Do | Say |
@@ -17,9 +17,10 @@ do not present until every step below has been seen to work in the browser. The 
 | 0:20 | Click **DB pool**. Turn **Memory OFF**. **Diagnose** | "Same model, no memory. Read the next step: this is general advice." |
 | 0:50 | Turn **Memory ON**. Press **Compare** | "Now it has our history. Look at the dated incidents and at *Don't try this*." |
 | 1:30 | Click **New failure**. **Diagnose** | "Something we have never seen. It should say it has no matching incident." |
-| 1:50 | **It failed**. Actual fix: `Set prepareThreshold=0 on the JDBC URL`. **Save failure** | "The suggestion didn't work. We tell it what did. It is now in memory, and in the timeline." |
+| 1:50 | **It failed**. Actual fix: `Point the gateway datasource straight at Postgres on port 5432, bypassing PgBouncer`. **Save failure** | "The suggestion didn't work. We tell it what did. It is now in memory, and in the timeline." |
 | 2:15 | Replace the log with the text below. **Diagnose** | "Different words, same problem." |
-| 2:40 | Point at next step, *Don't try this*, and the new incident | "It recommends our fix and warns us off the one that failed." |
+| 2:35 | Point at next step, *Don't try this*, and the new incident | "It recommends our fix and warns us off the one that failed." |
+| 2:45 | Preflight: `Moving orders-api from Render to Kubernetes`. **Check before deploying** | "And it warns us before we break it again." |
 
 Log for 2:15:
 
@@ -28,8 +29,7 @@ Intermittent 500s from the gateway behind the connection pooler.
 Postgres driver complains: prepared statement "S_3" does not exist
 ```
 
-**Check in rehearsal:** at 1:30 the answer may cite an unrelated pooling incident; at 2:40 it may not
-pick up the new one. If either happens, fix it before presenting. Don't talk over it.
+**If an answer cites something unrelated,** say so and move on. Don't talk over it.
 
 ## If the network drops
 Both Hindsight and Groq are remote, so live diagnosis stops working.

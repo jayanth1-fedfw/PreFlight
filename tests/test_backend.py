@@ -22,8 +22,9 @@ def answer(**over):
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PREFLIGHT_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr(memory, "find_similar", lambda q, limit=4: [{"incident_id": "INC-001", "facts": []}])
+    monkeypatch.setattr(memory, "find_similar", lambda q, limit=3: [{"incident_id": "INC-001", "facts": []}])
     monkeypatch.setattr(memory, "playbooks", lambda: [])
+    monkeypatch.setattr(memory, "reflect_on", lambda q, context=None: {"text": "", "incident_ids": []})
     monkeypatch.setattr(memory, "save_incident", lambda record: None)
     return TestClient(main.app)
 
@@ -207,7 +208,7 @@ def test_made_up_text_does_not_reach_the_screen(client, monkeypatch):
         {"fix": "Invented fix nobody tried", "reason": "r", "incident_id": "INC-001"},
         {"fix": failed.lower() + ".", "reason": "see INC-777", "incident_id": "INC-001"},
     ]
-    reply = answer(likely_cause="Same as INC-999 and INC-001", next_step=failed, avoid=avoid)
+    reply = answer(likely_cause="Same as INC-999 and INC-001", next_step=failed, avoid=avoid, evidence=["INC-001"])
     use_groq(monkeypatch, json.dumps(reply))
     body = diagnose(client)
     assert body["likely_cause"] == "Same as (unverified incident) and INC-001"
@@ -268,3 +269,68 @@ def test_redaction_of_long_input_is_quick():
         began = time.monotonic()
         redact(text)
         assert time.monotonic() - began < 2
+
+
+def recall_ids(*ids):
+    return lambda q, limit=3: [{"incident_id": i, "facts": []} for i in ids]
+
+
+def test_reflect_adds_only_what_recall_also_returned(client, monkeypatch):
+    monkeypatch.setattr(memory, "find_similar", recall_ids("INC-001", "INC-002", "INC-003", "INC-004", "INC-005", "INC-006"))
+    text = "Looks like INC-006 and INC-020, not INC-999."
+    monkeypatch.setattr(memory, "reflect_on", lambda q, context=None: {"text": text, "incident_ids": []})
+    fake = use_groq(monkeypatch, json.dumps(answer(evidence=["INC-005", "INC-006", "INC-020"])))
+    body = diagnose(client)
+    assert body["evidence"] == ["INC-006"]  # INC-005 was not selected, INC-020 was never recalled
+    assert body["reflection"] == "Looks like INC-006 and INC-020, not (unverified incident)."
+    assert "Memory reflection" in fake.calls[0]["messages"][1]["content"]
+
+
+def test_reflect_failure_is_harmless_and_memory_off_skips_it(client, monkeypatch):
+    calls = []
+
+    def down(q, context=None):
+        calls.append(q)
+        raise TimeoutError()
+
+    monkeypatch.setattr(memory, "reflect_on", down)
+    use_groq(monkeypatch, *[json.dumps(answer())] * 2)
+    body = diagnose(client)
+    assert body["used_memory"] and body["reflection"] is None and not body["fallback"]
+    diagnose(client, use_memory=False)
+    assert len(calls) == 1
+
+
+def preflight(client):
+    return client.post("/api/preflight", json={"change_description": "Move the API to Kubernetes"}).json()
+
+
+def test_preflight_warns_only_with_evidence(client, monkeypatch):
+    monkeypatch.setattr(memory, "find_similar", recall_ids("INC-001", "INC-002", "INC-003", "INC-004"))
+    ids = ["INC-999", "INC-002", "INC-002", "INC-001", "INC-003", "INC-004", "INC-020"]
+    use_groq(monkeypatch, json.dumps({"warnings": [{"incident_id": i, "check": "c"} for i in ids]}))
+    warnings = preflight(client)["warnings"]
+    assert [w["incident_id"] for w in warnings] == ["INC-002", "INC-001", "INC-003"]
+    record = store.incidents()["INC-002"]
+    assert warnings[0]["what_broke"] == record["root_cause"] and warnings[0]["date"] == record["date"]
+
+
+def test_preflight_failures_give_no_warnings(client, monkeypatch):
+    use_groq(monkeypatch, "nope", "nope")
+    assert preflight(client)["warnings"] == []
+
+    monkeypatch.setattr(memory, "find_similar", recall_ids())
+    assert "No past incident" in preflight(client)["notice"]
+
+    def down(*a, **k):
+        raise ConnectionError()
+
+    monkeypatch.setattr(memory, "find_similar", down)
+    assert preflight(client)["used_memory"] is False
+
+
+def test_avoid_needs_its_incident_in_evidence(client, monkeypatch):
+    failed = store.incidents()["INC-001"]["fixes_tried"][0]["fix"]
+    use_groq(monkeypatch, json.dumps(answer(avoid=[{"fix": failed, "reason": "r", "incident_id": "INC-001"}])))
+    body = diagnose(client)
+    assert body["avoid"] == [] and body["evidence"] == []

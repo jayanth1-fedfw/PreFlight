@@ -12,7 +12,8 @@ lock = threading.RLock()
 
 
 def _runtime() -> Path:
-    return Path(os.getenv("PREFLIGHT_RUNTIME_DIR") or DATA / "runtime")
+    # one folder per bank, so switching to a fresh bank also starts with fresh local records
+    return Path(os.getenv("PREFLIGHT_RUNTIME_DIR") or DATA / "runtime" / os.getenv("PREFLIGHT_BANK", "preflight"))
 
 
 def _read(path: Path, default):

@@ -79,7 +79,7 @@ python scripts\learning_demo.py
 # click through the UI with Hindsight and Groq faked (instead of uvicorn)
 python -m tests.fake_server
 
-# run (two terminals)
+# run both with .\start.ps1, or in two terminals:
 uvicorn backend.main:app --reload --port 8000
 npm --prefix frontend run dev          # http://localhost:5173, proxies /api to :8000
 ```

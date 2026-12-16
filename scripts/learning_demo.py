@@ -19,7 +19,7 @@ FIRST = """org.postgresql.util.PSQLException: ERROR: prepared statement "S_1" al
 api-gateway 500 on roughly one request in five since PgBouncer was switched on"""
 REWORDED = """Intermittent 500s from the gateway behind the connection pooler.
 Postgres driver complains: prepared statement "S_3" does not exist"""
-REAL_FIX = "Set prepareThreshold=0 on the JDBC URL so the driver stops using server-side prepared statements"
+REAL_FIX = "Point the gateway datasource straight at Postgres on port 5432, bypassing PgBouncer"
 
 
 def show(title: str, result: dict) -> None:
@@ -60,7 +60,7 @@ def main() -> int:
     checks = {
         "cites the new incident": record["id"] in second["evidence"],
         "warns against a failed fix from it": any(a["incident_id"] == record["id"] for a in second["avoid"]),
-        "recommends the real fix": "preparethreshold" in second["next_step"].lower(),
+        "recommends the real fix": any(w in second["next_step"].lower() for w in ("5432", "bypass")),
     }
     print()
     for name, ok in checks.items():

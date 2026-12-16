@@ -33,7 +33,7 @@ def find_similar(log, limit=4, bank_id=None):
     return [{"incident_id": i, "facts": []} for score, _, i in scored[:limit] if score >= 3]
 
 
-def diagnose(log, service, incidents, playbooks):
+def diagnose(log, service, incidents, playbooks, reflection=""):
     time.sleep(0.6)
     if not incidents:
         return {"likely_cause": "[FAKE] Generic guess.", "next_step": "[FAKE] Read the log and redeploy.",
@@ -50,6 +50,8 @@ def diagnose(log, service, incidents, playbooks):
 
 
 memory.find_similar = find_similar
+memory.reflect_on = lambda query, context=None, bank_id=None: {"text": "[FAKE] No real reflection.", "incident_ids": []}
+llm.preflight = lambda change, incidents: {"warnings": [{"incident_id": incidents[0]["id"], "check": "[FAKE] Check it."}]}
 memory.playbooks = lambda bank_id=None: []
 memory.save_incident = lambda record, bank_id=None: time.sleep(0.6)
 memory.pending_consolidation = lambda bank_id=None: 0

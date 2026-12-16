@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import AnswerCard from './AnswerCard.jsx'
 import { api } from './api.js'
+import Preflight from './Preflight.jsx'
 import { SAMPLES } from './samples.js'
 import Timeline from './Timeline.jsx'
 
@@ -30,9 +31,10 @@ export default function App() {
     setAnswers([])
     try {
       const body = (use_memory) => ({ log, service: service || null, use_memory })
-      setAnswers(await Promise.all(modes.map((mode) => api('/diagnose', body(mode)))))
-    } catch (e) {
-      setError(e.message)
+      // keep the answer that arrived if the other one in Compare failed
+      const settled = await Promise.allSettled(modes.map((mode) => api('/diagnose', body(mode))))
+      setAnswers(settled.filter((s) => s.status === 'fulfilled').map((s) => s.value))
+      setError(settled.find((s) => s.status === 'rejected')?.reason.message ?? '')
     } finally {
       setLoading(false)
     }
@@ -96,6 +98,7 @@ export default function App() {
               <button className="border border-electric text-electric" disabled={empty || loading} onClick={() => run([false, true])}>Compare</button>
             </div>
           </section>
+          <Preflight useMemory={useMemory} />
           <Timeline events={events} error={timelineError} />
         </div>
 
@@ -108,9 +111,9 @@ export default function App() {
             </p>
           )}
           <div className={`grid items-start gap-4 ${answers.length > 1 ? 'xl:grid-cols-2' : ''}`}>
-            {answers.map((answer, i) => {
+            {answers.map((answer) => {
               // in Compare, only the memory answer is rated
-              const rateable = answers.length === 1 || i === 1
+              const rateable = answers.length === 1 || answer.used_memory
               return (
                 <AnswerCard
                   key={answer.diagnosis_id}

@@ -19,6 +19,10 @@ def scrub_ids(text: str, real: dict) -> str:
     return _ID.sub(lambda m: m[0] if m[0].upper() in real else "(unverified incident)", text)
 
 
+def named_ids(text: str) -> list[str]:
+    return list(dict.fromkeys(match.upper() for match in _ID.findall(text)))
+
+
 def checked_avoid(items: list, real: dict) -> list[dict]:
     """Keep only fixes recorded as failed for that incident, in the record's own words."""
     kept = []

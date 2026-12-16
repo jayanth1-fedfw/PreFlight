@@ -13,6 +13,10 @@ class DiagnoseRequest(_Request):
     use_memory: bool = True
 
 
+class PreflightRequest(_Request):
+    change_description: str = Field(min_length=1, max_length=4000)
+
+
 class OutcomeRequest(_Request):
     diagnosis_id: str
     worked: bool

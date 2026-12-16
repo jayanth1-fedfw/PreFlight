@@ -46,6 +46,7 @@ Learned incidents have random ids such as `INC-9F3A2C`, and also carry `notes`, 
   "used_memory": true,
   "fallback": false,
   "notice": null,
+  "reflection": "Past incident INC-008 matches…",
   "likely_cause": "…",
   "next_step": "…",
   "avoid": [{ "fix": "Restarting", "reason": "Did not help", "incident_id": "INC-008" }],
@@ -55,7 +56,8 @@ Learned incidents have random ids such as `INC-9F3A2C`, and also carry `notes`, 
 }
 ```
 - `evidence` and `avoid` only ever name incidents that recall returned; other ids in the text are replaced.
-- `avoid[].fix` is the recorded failed fix, in the record's words.
+- `avoid[].fix` is the recorded failed fix, in the record's words, and only from incidents in `evidence`.
+- `reflection` is Hindsight's `reflect` summary, or `null` (memory off, or reflect failed).
 - If `next_step` matches a fix that already failed, `confidence` is `low` and `notice` says so.
 - `use_memory: false`: nothing is recalled; `evidence`, `avoid`, `incidents` are empty.
 - Hindsight unreachable: `200`, `used_memory: false`, and `notice` says so.
@@ -84,6 +86,15 @@ What the agent learned, newest first.
   "worked": false, "suggested": "…", "actual_fix": "…", "notes": null, "retained": true }] }
 ```
 
-## POST /api/preflight (stretch, not built)
-Request `{ "change_description": "…" }`. Response: up to 3 warnings, each
-`{ "incident_id", "date", "what_broke" }`. No warning without a recalled incident.
+## POST /api/preflight
+`{ "change_description": "…" }`, 1 to 4000 characters.
+```json
+{
+  "used_memory": true,
+  "notice": null,
+  "warnings": [{ "incident_id": "INC-022", "date": "2026-09-11", "service": "orders-api",
+    "what_broke": "…", "check": "…", "fixed_by": "…" }]
+}
+```
+At most 3 warnings, each for a recalled incident. `what_broke` and `fixed_by` come from the record;
+only `check` is written by the model. Hindsight or model failure: `200`, no warnings, and a `notice`.
