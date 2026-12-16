@@ -74,9 +74,9 @@ it has not yet run against a live server.
   tell retain to keep failed fixes, and reflect to warn against them.
 - **Retain** ([code](backend/memory.py#L117-L140)): each incident is one document, keyed by its id and
   dated by when it happened, so seeding again replaces instead of duplicating. An outcome
-  [retains the updated incident](backend/main.py#L171-L172).
+  [retains the updated incident](backend/main.py#L181-L187).
 - **Recall** ([code](backend/memory.py#L143-L162)): the error lines of the log are the query. Facts are
-  grouped back to incidents, and [diagnose](backend/main.py#L59-L69) loads the full records.
+  grouped back to incidents, and [diagnose](backend/main.py#L63-L78) loads the full records.
 - **Reflect** ([code](backend/memory.py#L165-L176)): used by the smoke test only. The app does not
   call it yet.
 - **Mental models** ([code](backend/memory.py#L179-L204)): one playbook per failure family (env var,
