@@ -13,7 +13,18 @@ from hindsight_client import Hindsight
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-BANK_ID = "preflight"
+BANK_ID = os.getenv("PREFLIGHT_BANK", "preflight")
+
+# The client's own default is 300 s, far too long to wait on a dead server.
+_READ_TIMEOUT = 20.0
+_WRITE_TIMEOUT = 180.0
+
+PLAYBOOKS = {
+    "playbook-env-var": ("Missing environment variable", "a missing or misconfigured environment variable"),
+    "playbook-port": ("Wrong port binding", "a service not listening on the expected host or port"),
+    "playbook-oom": ("Out of memory", "a process or container running out of memory"),
+    "playbook-db-pool": ("DB connection pool exhausted", "running out of database connections"),
+}
 
 RETAIN_MISSION = (
     "Track deploy and build failures. For each incident keep the service, the exact error "
@@ -37,14 +48,20 @@ _ERROR_LINE = re.compile(
 _local = threading.local()
 
 
-def _client() -> Hindsight:
-    """One client per thread: each sync call drives its own event loop."""
-    if not hasattr(_local, "client"):
+def _client(timeout: float = _READ_TIMEOUT) -> Hindsight:
+    """One client per thread and timeout: each sync call drives its own event loop."""
+    clients = _local.__dict__.setdefault("clients", {})
+    if timeout not in clients:
         base_url = os.getenv("HINDSIGHT_BASE_URL")
         if not base_url:
             raise RuntimeError("HINDSIGHT_BASE_URL is not set. Add it to .env.")
-        _local.client = Hindsight(base_url=base_url, api_key=os.getenv("HINDSIGHT_API_KEY") or None)
-    return _local.client
+        clients[timeout] = Hindsight(
+            base_url=base_url,
+            api_key=os.getenv("HINDSIGHT_API_KEY") or None,
+            timeout=timeout,
+            max_attempts=2,
+        )
+    return clients[timeout]
 
 
 def _focus(log: str) -> str:
@@ -81,6 +98,8 @@ def _format_incident(incident: dict) -> str:
         lines.append(f"Final fix for incident {iid}: {incident['final_fix']}.")
     else:
         lines.append(f"Incident {iid} is still unresolved.")
+    if incident.get("notes"):
+        lines.append(f"Team notes on incident {iid}: {incident['notes']}")
     if incident.get("minutes_to_resolve") is not None:
         lines.append(f"Minutes to resolve: {incident['minutes_to_resolve']}.")
     return "\n".join(lines)
@@ -88,28 +107,37 @@ def _format_incident(incident: dict) -> str:
 
 def create_bank(bank_id: str = BANK_ID) -> None:
     """Create the bank, or update its missions if it exists."""
-    _client().create_bank(
+    _client(_WRITE_TIMEOUT).create_bank(
         bank_id=bank_id,
         retain_mission=RETAIN_MISSION,
         reflect_mission=REFLECT_MISSION,
     )
 
 
-def save_incident(incident: dict, bank_id: str = BANK_ID) -> None:
-    """Retain one whole incident. The same id replaces the earlier version.
+def _item(incident: dict) -> dict:
+    return {
+        "content": _format_incident(incident),
+        "timestamp": incident["date"],
+        "context": "deploy failure post-mortem",
+        "document_id": incident["id"],  # per item: a batch-level id would merge everything
+        "metadata": {"incident_id": incident["id"], "service": incident["service"]},
+    }
 
-    Blocks until Hindsight has processed it, so the next recall sees it.
+
+def save_incidents(incidents: list[dict], bank_id: str = BANK_ID) -> None:
+    """Retain whole incidents. The same id replaces the earlier version.
+
+    Blocks until Hindsight has processed them, so the next recall sees them.
     """
-    response = _client().retain(
-        bank_id=bank_id,
-        content=_format_incident(incident),
-        timestamp=incident["date"],
-        context="deploy failure post-mortem",
-        document_id=incident["id"],
-        metadata={"incident_id": incident["id"], "service": incident["service"]},
+    response = _client(_WRITE_TIMEOUT).retain_batch(
+        bank_id=bank_id, items=[_item(i) for i in incidents], retain_async=False
     )
     if not response.success:
-        raise RuntimeError(f"Hindsight did not retain {incident['id']}")
+        raise RuntimeError(f"Hindsight did not retain {[i['id'] for i in incidents]}")
+
+
+def save_incident(incident: dict, bank_id: str = BANK_ID) -> None:
+    save_incidents([incident], bank_id)
 
 
 def find_similar(log: str, limit: int = 3, bank_id: str = BANK_ID) -> list[dict]:
@@ -146,3 +174,36 @@ def reflect_on(query: str, context: str | None = None, bank_id: str = BANK_ID) -
     facts = (response.based_on.memories if response.based_on else None) or []
     ids = dict.fromkeys(fact.document_id for fact in facts if fact.document_id)
     return {"text": response.text, "incident_ids": list(ids)}
+
+
+def ensure_mental_models(bank_id: str = BANK_ID) -> list[str]:
+    """Create one playbook per failure family if missing. Returns the ids created."""
+    client = _client(_WRITE_TIMEOUT)
+    existing = {m.id for m in client.list_mental_models(bank_id=bank_id).items}
+    created = []
+    for model_id, (name, topic) in PLAYBOOKS.items():
+        if model_id in existing:
+            continue
+        client.create_mental_model(
+            bank_id=bank_id,
+            id=model_id,
+            name=name,
+            source_query=(
+                f"For failures caused by {topic}: what should we try first, and which fixes "
+                "have failed and should be avoided? Cite incident ids."
+            ),
+            trigger={"refresh_after_consolidation": True},
+        )
+        created.append(model_id)
+    return created
+
+
+def playbooks(bank_id: str = BANK_ID) -> list[dict]:
+    """Current mental model text: [{"name", "content"}]."""
+    response = _client().list_mental_models(bank_id=bank_id, detail="content")
+    return [{"name": m.name, "content": m.content} for m in response.items if m.content]
+
+
+def pending_consolidation(bank_id: str = BANK_ID) -> int:
+    """How many memories are still waiting to be folded into observations."""
+    return _client().list_memories(bank_id=bank_id, consolidation_state="pending", limit=1).total
