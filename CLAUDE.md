@@ -34,6 +34,7 @@ backend/
   memory.py        only Hindsight caller: create_bank, save_incident, find_similar, reflect_on
   llm.py           Groq calls and prompts
   redact.py        masks secrets before storing or sending
+  verify.py        checks model output against the recalled records
   store.py         full incident records and diagnoses (JSON files)
   models.py        request/response schemas
   requirements.txt

@@ -18,7 +18,7 @@ The record used in `data/incidents.json` and in diagnose answers.
 }
 ```
 `result` is `"worked"` or `"failed"`. `root_cause`, `final_fix` and `minutes_to_resolve` may be `null`.
-Incidents learned from outcomes also carry `notes`, `related` (ids) and `events`.
+Learned incidents have random ids such as `INC-9F3A2C`, and also carry `notes`, `related` (ids) and `events`.
 
 ## Errors
 ```json
@@ -54,7 +54,9 @@ Incidents learned from outcomes also carry `notes`, `related` (ids) and `events`
   "confidence": "high"
 }
 ```
-- `evidence` and `avoid` only ever name incidents that recall returned.
+- `evidence` and `avoid` only ever name incidents that recall returned; other ids in the text are replaced.
+- `avoid[].fix` is the recorded failed fix, in the record's words.
+- If `next_step` matches a fix that already failed, `confidence` is `low` and `notice` says so.
 - `use_memory: false`: nothing is recalled; `evidence`, `avoid`, `incidents` are empty.
 - Hindsight unreachable: `200`, `used_memory: false`, and `notice` says so.
 - Model failure (bad output twice, rate limit, no key): `200`, `fallback: true`,
@@ -78,7 +80,7 @@ Response: `{ "incident": { "…": "full Incident" }, "retained": true }`
 ## GET /api/timeline
 What the agent learned, newest first.
 ```json
-{ "events": [{ "at": "2026-12-16T09:30:00+00:00", "incident_id": "INC-041", "service": "api-gateway",
+{ "events": [{ "at": "2026-12-16T09:30:00+00:00", "incident_id": "INC-9F3A2C", "service": "api-gateway",
   "worked": false, "suggested": "…", "actual_fix": "…", "notes": null, "retained": true }] }
 ```
 

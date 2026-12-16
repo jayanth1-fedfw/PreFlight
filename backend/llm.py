@@ -27,7 +27,7 @@ Answer with:
 - likely_cause: the most probable cause, specific to this log.
 - next_step: one concrete action to try now.
 - avoid: fixes that FAILED in a relevant past incident, each with that incident's id. \
-Empty if there are none. Never suggest one of these as next_step.
+Copy the fix text exactly as the incident has it. Empty if there are none. Never suggest one of these as next_step.
 - evidence: ids of the past incidents that really match this failure. Use only ids that \
 appear in PAST INCIDENTS. A shared service or wording is not enough.
 - confidence: low, medium or high.
@@ -82,8 +82,7 @@ def _prompt(failing_log: str, service: str | None, incidents: list[dict], playbo
     if playbooks:
         past += "\n\nTeam playbooks:\n" + "\n\n".join(f"{p['name']}: {p['content'][:700]}" for p in playbooks)
     return (
-        f"Service: {service or 'unknown'}\n\n"
-        f"<log-{tag}>\n{failing_log[-_MAX_LOG_CHARS:]}\n</log-{tag}>\n\n"
+        f"<log-{tag}>\nService: {service or 'unknown'}\n{failing_log[-_MAX_LOG_CHARS:]}\n</log-{tag}>\n\n"
         f"<past-incidents-{tag}>\n{past}\n</past-incidents-{tag}>"
     )
 
@@ -128,13 +127,16 @@ def diagnose(failing_log: str, service: str | None, incidents: list[dict], playb
             if rate_limits >= len(_RATE_LIMIT_WAITS):
                 raise LLMError("Groq rate limit reached. Try again in a minute.") from error
             asked = error.response.headers.get("retry-after")
-            wait = float(asked) if asked else _RATE_LIMIT_WAITS[rate_limits]
+            try:
+                wait = float(asked)
+            except (TypeError, ValueError):  # missing, or an HTTP date
+                wait = _RATE_LIMIT_WAITS[rate_limits]
             if wait > 30:
                 raise LLMError(f"Groq rate limit reached. Try again in {wait:.0f} seconds.") from error
             rate_limits += 1
             log.warning("rate limited, waiting %.0fs", wait)
             time.sleep(wait)
-        except (groq.BadRequestError, groq.InternalServerError, groq.APIConnectionError, ValueError) as error:
+        except (groq.BadRequestError, groq.InternalServerError, groq.APIConnectionError, ValueError, IndexError) as error:
             # invalid JSON, schema or tool-call errors, and transient failures: one retry
             bad_answers += 1
             log.warning("attempt failed: %s", error)

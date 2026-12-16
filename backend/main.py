@@ -2,18 +2,21 @@
 
 import logging
 import secrets
+import threading
 from datetime import date, datetime, timezone
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from backend import llm, memory, store
+from backend import llm, memory, store, verify
 from backend.models import DiagnoseRequest, OutcomeRequest
 from backend.redact import redact
 
 log = logging.getLogger("preflight")
 app = FastAPI(title="PreFlight")
+# Keeps retains in order. Held only by outcomes, so a slow retain blocks nothing else.
+_retain_lock = threading.Lock()
 
 
 class ApiError(Exception):
@@ -51,6 +54,7 @@ def health():
 @app.post("/api/diagnose")
 def diagnose(request: DiagnoseRequest):
     failing_log = redact(request.log)
+    service = redact(request.service) if request.service else None
     used_memory = False
     notices: list[str] = []
     recalled: list[dict] = []
@@ -58,7 +62,7 @@ def diagnose(request: DiagnoseRequest):
 
     if request.use_memory:
         try:
-            query = f"{request.service}: {failing_log}" if request.service and len(failing_log) < 1400 else failing_log
+            query = f"{service}: {failing_log}" if service and len(failing_log) < 1400 else failing_log
             matches = memory.find_similar(query, limit=4)
             used_memory = True
         except Exception as error:
@@ -76,11 +80,17 @@ def diagnose(request: DiagnoseRequest):
     real = {incident["id"]: incident for incident in recalled}
     fallback = False
     try:
-        answer = llm.diagnose(failing_log, request.service, recalled, playbooks)
+        answer = llm.diagnose(failing_log, service, recalled, playbooks)
         evidence = [i for i in dict.fromkeys(answer["evidence"]) if i in real]
-        avoid = [a for a in answer["avoid"] if a.get("incident_id") in real]
+        avoid = verify.checked_avoid(answer["avoid"], real)
         # a fix cited under "avoid" is evidence too
         evidence = list(dict.fromkeys(evidence + [a["incident_id"] for a in avoid]))
+        for key in ("likely_cause", "next_step"):
+            answer[key] = verify.scrub_ids(answer[key], real)
+        repeated = verify.failed_before(answer["next_step"], [real[i] for i in evidence])
+        if repeated:
+            answer["confidence"] = "low"
+            notices.append(f"Careful: this next step already failed in {repeated}.")
         if used_memory and not evidence:
             notices.append("No relevant past incident found.")
     except llm.LLMError as error:
@@ -106,7 +116,7 @@ def diagnose(request: DiagnoseRequest):
         "incidents": [real[i] for i in evidence],
         "confidence": answer["confidence"],
     }
-    store.save_diagnosis(diagnosis_id, {"log": failing_log, "service": request.service, "answer": result})
+    store.save_diagnosis(diagnosis_id, {"log": failing_log, "service": service, "answer": result})
     return result
 
 
@@ -168,13 +178,19 @@ def outcome(request: OutcomeRequest):
         store.save_incident(record)
         store.save_diagnosis(request.diagnosis_id, {**diagnosis, "incident_id": record["id"]})
 
+    with _retain_lock:
+        latest = store.learned()[record["id"]]  # may include a newer outcome by now
         try:
-            memory.save_incident(record)
+            memory.save_incident(latest)
         except Exception as error:
             log.warning("retain failed: %s", error)
             raise ApiError(502, "memory_unavailable", "Saved locally, but Hindsight did not retain it. Try again.")
-        record["events"][-1]["retained"] = True
-        store.save_incident(record)
+        with store.lock:
+            record = store.learned()[record["id"]]
+            # the whole record was retained, including events from earlier failed attempts
+            for event in record["events"][: len(latest["events"])]:
+                event["retained"] = True
+            store.save_incident(record)
 
     return {"incident": record, "retained": True}
 

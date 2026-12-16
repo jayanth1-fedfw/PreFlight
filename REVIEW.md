@@ -4,6 +4,12 @@ Reviewed at commit `2525faf`. The reviewer also wrote this code, so this is not 
 Weights: innovation 30, Hindsight memory 25, technical 20, UX 15, impact 10.
 "Reproduced" means shown with mocked services. Nothing has run against real Hindsight or Groq.
 
+## Status after fixes
+Fixed and covered by mocked tests: **2, 3, 4, 6, 8, 9** (the listed cases), **10, 11**.
+Still open: **1, 5, 7, 12-16**. Line numbers below refer to `2525faf`, before the fixes.
+Item 3 is narrowed, not closed: `avoid` now shows only recorded failed fixes and unknown ids are
+scrubbed, but the model's cause and next step are still its own words.
+
 ## Critical
 1. **Nothing has run live** (all of `backend/memory.py`, `backend/llm.py:104`). Recall quality,
    learning, mental models and the strict-schema call are all unproven. This puts every weight at risk.

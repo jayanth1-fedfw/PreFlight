@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import threading
 from pathlib import Path
 
@@ -41,8 +42,9 @@ def save_incident(record: dict) -> None:
 
 
 def next_incident_id() -> str:
-    numbers = [int(i.split("-")[1]) for i in incidents()]
-    return f"INC-{max(numbers, default=0) + 1:03d}"
+    # Random, not sequential: the Hindsight bank is shared and a repeated id replaces a memory,
+    # while the local files that would count upwards differ per clone and can be deleted.
+    return f"INC-{secrets.token_hex(3).upper()}"
 
 
 def diagnosis(diagnosis_id: str) -> dict | None:

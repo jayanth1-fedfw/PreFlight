@@ -1,6 +1,8 @@
 """Both services are mocked: no network, no keys."""
 
 import json
+import threading
+import time
 from types import SimpleNamespace as NS
 
 import groq
@@ -9,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import llm, main, memory, store
+from backend.models import DiagnoseRequest, OutcomeRequest
 from backend.redact import redact
 
 
@@ -57,7 +60,8 @@ def diagnose(client, **over):
 
 
 def test_only_recalled_ids_are_cited(client, monkeypatch):
-    bad = {"fix": "f", "reason": "r", "incident_id": "INC-999"}
+    failed = store.incidents()["INC-001"]["fixes_tried"][0]["fix"]
+    bad = {"fix": failed, "reason": "r", "incident_id": "INC-999"}
     good = {**bad, "incident_id": "INC-001"}
     use_groq(monkeypatch, json.dumps(answer(evidence=["INC-001", "INC-002", "INC-999"], avoid=[bad, good])))
     body = diagnose(client)
@@ -138,9 +142,9 @@ def test_outcome_creates_then_appends(client, monkeypatch):
     send = lambda **o: client.post("/api/outcome", json={"diagnosis_id": diagnosis_id, **o}).json()["incident"]
 
     first = send(worked=False)
-    assert first["id"] == "INC-041" and first["final_fix"] is None
+    assert first["id"].startswith("INC-") and first["final_fix"] is None
     second = send(worked=False, actual_fix="set the variable", notes="  ")
-    assert second["id"] == "INC-041" and second["final_fix"] == "set the variable"
+    assert second["id"] == first["id"] and second["final_fix"] == "set the variable"
     assert second["fixes_tried"] == [
         {"fix": "restart", "result": "failed"},
         {"fix": "set the variable", "result": "worked"},
@@ -164,7 +168,11 @@ def test_outcome_errors(client, monkeypatch):
     monkeypatch.setattr(memory, "save_incident", down)
     response = client.post("/api/outcome", json={"diagnosis_id": diagnosis_id, "worked": True})
     assert response.status_code == 502
-    assert store.learned()["INC-041"]["events"][0]["retained"] is False
+    assert [e["retained"] for r in store.learned().values() for e in r["events"]] == [False]
+
+    monkeypatch.setattr(memory, "save_incident", lambda record: None)
+    retried = client.post("/api/outcome", json={"diagnosis_id": diagnosis_id, "worked": True}).json()
+    assert [e["retained"] for e in retried["incident"]["events"]] == [True, True]
 
 
 def test_secrets_are_masked():
@@ -190,3 +198,73 @@ def test_recall_is_grouped_by_incident(monkeypatch):
 def test_long_log_keeps_the_error():
     log = "\n".join(["INFO fine"] * 500 + ["ERROR Port 8080 was already in use"])
     assert memory._focus(log) == "ERROR Port 8080 was already in use"
+
+
+def test_made_up_text_does_not_reach_the_screen(client, monkeypatch):
+    record = store.incidents()["INC-001"]
+    failed = record["fixes_tried"][0]["fix"]
+    avoid = [
+        {"fix": "Invented fix nobody tried", "reason": "r", "incident_id": "INC-001"},
+        {"fix": failed.lower() + ".", "reason": "see INC-777", "incident_id": "INC-001"},
+    ]
+    reply = answer(likely_cause="Same as INC-999 and INC-001", next_step=failed, avoid=avoid)
+    use_groq(monkeypatch, json.dumps(reply))
+    body = diagnose(client)
+    assert body["likely_cause"] == "Same as (unverified incident) and INC-001"
+    assert body["avoid"] == [{"fix": failed, "reason": "see (unverified incident)", "incident_id": "INC-001"}]
+    assert body["confidence"] == "low" and "already failed in INC-001" in body["notice"]
+
+
+def test_slow_retain_blocks_nothing_else(client, monkeypatch):
+    use_groq(monkeypatch, *[json.dumps(answer())] * 2)
+    diagnosis_id = diagnose(client)["diagnosis_id"]
+    started, release = threading.Event(), threading.Event()
+
+    def slow(record):
+        started.set()
+        release.wait(10)
+
+    monkeypatch.setattr(memory, "save_incident", slow)
+    outcome = threading.Thread(target=main.outcome, args=[OutcomeRequest(diagnosis_id=diagnosis_id, worked=True)])
+    outcome.start()
+    assert started.wait(5)
+    other = threading.Thread(target=main.diagnose, args=[DiagnoseRequest(log="y")])
+    other.start()
+    other.join(5)
+    blocked = other.is_alive()
+    release.set()
+    outcome.join(5)
+    assert not blocked
+
+
+def test_learned_ids_do_not_repeat_after_a_reset(client):
+    assert len({store.next_incident_id() for _ in range(50)}) == 50
+
+
+def test_odd_groq_responses_do_not_crash(client, monkeypatch):
+    dated = status_error(groq.RateLimitError, 429, {"retry-after": "Wed, 16 Dec 2026 10:00:00 GMT"})
+    use_groq(monkeypatch, dated, json.dumps(answer()))
+    assert diagnose(client)["fallback"] is False
+
+    monkeypatch.setattr(llm, "_client", lambda: NS(chat=NS(completions=NS(create=lambda **k: NS(choices=[])))))
+    assert diagnose(client)["fallback"] is True
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Authorization: Basic dXNlcjpodW50ZXIy",
+        "DB_PASS=dXNlcjpodW50ZXIy",
+        "mysql -u root --password dXNlcjpodW50ZXIy",
+        "key AIzadXNlcjpodW50ZXIyMTIzNDU2",
+    ],
+)
+def test_more_secret_shapes_are_masked(line):
+    assert "dXNlcjpodW50ZXIy" not in redact(line)
+
+
+def test_redaction_of_long_input_is_quick():
+    for text in ("a" * 20000, "a." * 10000, "token" * 4000):
+        began = time.monotonic()
+        redact(text)
+        assert time.monotonic() - began < 2
